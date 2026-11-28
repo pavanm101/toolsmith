@@ -1,0 +1,38 @@
+name: toolsmith
+
+# One command: self-hosted Flagsmith + seed + a sample flagged agent.
+#   docker compose up --build
+include:
+  - infra/flagsmith/docker-compose.yml
+
+volumes:
+  agentdata:
+  seedstate:
+
+services:
+  seed:
+    image: toolsmith-seed:local
+    build: .
+    command: ["python", "scripts/seed_flagsmith.py", "--write-env", "/run/toolsmith/env"]
+    environment:
+      FLAGSMITH_URL: http://flagsmith:8000
+      FLAGSMITH_EMAIL: ${FLAGSMITH_EMAIL:-admin@toolsmith.local}
+      FLAGSMITH_PASSWORD: ${FLAGSMITH_PASSWORD:-}
+      FLAGSMITH_ORGANISATION: Toolsmith
+    volumes:
+      - seedstate:/run/toolsmith
+    depends_on:
+      flagsmith:
+        condition: service_healthy
+    restart: "no"
+
+  agent:
+    image: toolsmith-agent:local
+    build: .
+    volumes:
+      - seedstate:/run/toolsmith:ro
+      - agentdata:/app/data
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    restart: "no"
