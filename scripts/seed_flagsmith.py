@@ -70,8 +70,8 @@ def sign_in(base: str, email: str, password: str) -> requests.Session:
         json={
             "email": email,
             "password": password,
-            "first_name": "Agent",
-            "last_name": "Black Box",
+            "first_name": "Toolsmith",
+            "last_name": "Demo",
             "marketing_consent_given": False,
         },
         timeout=20,
