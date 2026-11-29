@@ -14,7 +14,7 @@ Last updated: 29 Nov 2026.
 | MCP tools | `asyncio.run(server.list_tools())` | 7 tools registered |
 | MCP safety | `toolsmith_revoke` without confirm | refused with `confirm=true` hint |
 | Agent surface | `AGENTS.md` + `skills/` | 2 skills, MCP extra, stdio entry point |
-| README GIFs | `agent-screenplay check` on both scenarios | both play to the end |
+| README GIF | `agent-screenplay check` on `guardrail.json` | plays to the end |
 
 ## Measured scope
 

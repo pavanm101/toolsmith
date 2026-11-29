@@ -71,29 +71,28 @@ Two Agent Skills live in `skills/`:
 Ask an agent connected to the server to "use the toolsmith-demo skill" to
 verify an installation.
 
-## 6. Re-record the README GIFs
+## 6. Re-record the README GIF
 
-The two animated GIFs in the README are recorded from a local web page with
-[agent-screenplay](https://github.com/gmpetrov/agent-screenplay), so they show
-a real browser session rather than slides.
+The animated GIF in the README is recorded from a local web page with
+[agent-screenplay](https://github.com/gmpetrov/agent-screenplay), so it shows a
+real browser session rather than slides.
 
 ```bash
 # 1. serve the demo page
 python -m http.server 8020 --directory demo-web
 
-# 2. record the two scenarios
+# 2. record the scenario
 npx agent-screenplay record demo-web/scenarios/guardrail.json
-npx agent-screenplay record demo-web/scenarios/authority.json
 
-# 3. convert to compact GIFs
+# 3. convert to a compact GIF
 ffmpeg -y -ss 3 -t 12 -i demo-web/scenarios/guardrail.mp4 -an \
   -vf "setpts=0.85*PTS,fps=8,scale=820:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=64[p];[s1][p]paletteuse=dither=bayer" \
   -loop 0 docs/assets/guardrail.gif
-ffmpeg -y -ss 3 -t 11 -i demo-web/scenarios/authority.mp4 -an \
-  -vf "setpts=0.85*PTS,fps=8,scale=820:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=64[p];[s1][p]paletteuse=dither=bayer" \
-  -loop 0 docs/assets/authority.gif
 ```
 
-The GIFs are generated artefacts. The editable sources are
-`demo-web/index.html` and `demo-web/scenarios/*.json`; the MP4s and storyboards
+`demo-web/scenarios/authority.json` records a revoke and restore demo. The
+README does not use it.
+
+The GIF is a generated artefact. The editable sources are
+`demo-web/index.html` and `demo-web/scenarios/*.json`; the MP4 and storyboard
 are not committed.
