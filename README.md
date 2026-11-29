@@ -1,9 +1,11 @@
 # Toolsmith
 
 [![CI](https://github.com/pavanm101/toolsmith/actions/workflows/ci.yml/badge.svg)](https://github.com/pavanm101/toolsmith/actions/workflows/ci.yml)
-![tests](https://img.shields.io/badge/tests-13%20passed-brightgreen)
+![tests](https://img.shields.io/badge/tests-17%20passed-brightgreen)
 ![python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)
 ![license](https://img.shields.io/badge/license-MIT-blue)
+
+> Built for the Flagsmith Experimentation Hackathon — **Track 03: Build on Open Source Flagsmith**. The MCP server and Agent Skills also fit the agent and skills tracks.
 
 **The flag is the policy.**
 
@@ -304,10 +306,53 @@ rule it cannot argue with stands between it and the tool.
   `PATCH`, not the older `create-segment-override` endpoint, which fails on
   version 2 environments.
 
+## Use it from an agent
+
+Three things make Toolsmith easy for an agent to drive:
+
+- [AGENTS.md](AGENTS.md) — rules for any coding agent working in the repo
+- [MCP server](src/toolsmith/mcp.py) — seven tools: `doctor`, `status`, `check`, `revoke`, `restore`, `replay`, `demo`
+- [Agent Skills](skills/) — `toolsmith-demo` runs and explains the checks; `verify-tool-authority` inspects, revokes and restores safely
+
+Install the MCP extra:
+
+```bash
+pip install -e '.[mcp]'
+toolsmith-mcp          # stdio transport
+```
+
+Configure it in Claude Code, Cursor or any MCP client:
+
+```json
+{
+  "mcpServers": {
+    "toolsmith": {
+      "command": "toolsmith-mcp",
+      "env": {
+        "FLAGSMITH_API_URL": "http://127.0.0.1:8009/api/v1/",
+        "FLAGSMITH_SERVER_KEY": "ser.xxx",
+        "FLAGSMITH_ADMIN_TOKEN": "...",
+        "FLAGSMITH_ENVIRONMENT_KEY": "...",
+        "FLAGSMITH_WRITE_FEATURE_ID": "2",
+        "FLAGSMITH_BETA_SEGMENT_ID": "1"
+      }
+    }
+  }
+}
+```
+
+No tool accepts a token. `toolsmith_revoke` refuses unless `confirm=true` is
+passed, so an agent cannot silently disable a capability.
+
+For a zero-setup test, ask the agent to use the `toolsmith-demo` skill, or run
+`toolsmith demo` yourself.
+
 ## Repo layout
 
 ```text
-src/toolsmith/        library and CLI
+src/toolsmith/        library, CLI, MCP server, deterministic checks
+AGENTS.md             instructions for coding agents
+skills/               two Agent Skills for demo and authority checks
 examples/             deterministic demo + sample agent
 docs/SPEC.md          exact contract, reasons and events
 docs/DECISIONS.md     why the design is this way

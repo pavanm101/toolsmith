@@ -96,6 +96,7 @@ def build_parser() -> argparse.ArgumentParser:
     replay = sub.add_parser("replay", help="Print the causal chain from a JSONL audit file.")
     replay.add_argument("path")
     sub.add_parser("dashboard", help="Open the live terminal dashboard.")
+    sub.add_parser("demo", help="Run deterministic offline checks.")
 
     assert doctor is not None
     return parser
@@ -110,6 +111,10 @@ def _decision(backend, user: str, traits: dict, tool: str, flag: str, write: boo
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "demo":
+        from .demo import run_demo
+
+        return run_demo()
     backend = build_backend(args)
 
     if args.command == "doctor":

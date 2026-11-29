@@ -16,10 +16,12 @@ dependencies = [
 
 [project.optional-dependencies]
 dashboard = ["rich>=13"]
+mcp = ["mcp>=2"]
 dev = ["pytest>=8"]
 
 [project.scripts]
 toolsmith = "toolsmith.cli:main"
+toolsmith-mcp = "toolsmith.mcp:main"
 
 [project.urls]
 Repository = "https://github.com/pavanm101/toolsmith"

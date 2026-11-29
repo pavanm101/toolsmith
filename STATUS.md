@@ -4,13 +4,16 @@ Last updated: 29 Nov 2026.
 
 | Check | Command | Result |
 |---|---|---|
-| Unit tests | `python -m pytest -q` | 13 passed |
+| Unit tests | `python -m pytest -q` | 17 passed |
 | Deterministic demo | `python examples/demo.py` | 8 checks passed, 13 audit events |
 | Live one-command stack | `docker compose down -v && docker compose up --build` | fresh Flagsmith, seed and agent all completed |
 | Live scenario | agent container log | `allowed, allowed, flag_off, limit_exceeded, flag_off` |
 | Live flags | `toolsmith status --user beta-user --trait beta=true` | policy `{"max_amount": 50, "require_approval": false}` from `segment:beta-testers` |
 | Health | `toolsmith doctor` | HTTP 200, SDK read OK, admin writes configured |
 | Compose config | `docker compose config --quiet` | exit 0 |
+| MCP tools | `asyncio.run(server.list_tools())` | 7 tools registered |
+| MCP safety | `toolsmith_revoke` without confirm | refused with `confirm=true` hint |
+| Agent surface | `AGENTS.md` + `skills/` | 2 skills, MCP extra, stdio entry point |
 
 ## Measured scope
 

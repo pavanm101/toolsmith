@@ -214,3 +214,32 @@ def test_cli_dry_run_check_prints_a_verdict(capsys):
     )
     assert code == 0
     assert "issue_refund" in capsys.readouterr().out
+
+
+def test_cli_demo_command_returns_zero(capsys):
+    assert main(["demo"]) == 0
+    assert "PASS  decision sequence" in capsys.readouterr().out
+
+
+def test_mcp_demo_tool_reports_all_checks():
+    from toolsmith import mcp as toolsmith_mcp
+
+    result = toolsmith_mcp.demo()
+    assert "PASS  decision sequence" in result
+    assert result.endswith("exit=0")
+
+
+def test_mcp_revoke_requires_confirmation():
+    from toolsmith import mcp as toolsmith_mcp
+
+    result = toolsmith_mcp.revoke("beta-testers")
+    assert "confirm=true" in result
+    assert "revoked" not in result
+
+
+def test_mcp_server_builds_when_sdk_is_installed():
+    pytest.importorskip("mcp")
+    from toolsmith.mcp import build_server
+
+    server = build_server()
+    assert server is not None

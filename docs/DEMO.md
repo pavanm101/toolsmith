@@ -4,6 +4,8 @@
 
 ```bash
 python examples/demo.py
+# or
+toolsmith demo
 ```
 
 Prints one `PASS` per check and exits non-zero on failure. It verifies the
@@ -49,3 +51,22 @@ toolsmith dashboard
 ```
 
 `j`/`k` select, `r` revokes the beta override, `u` restores, `q` quits.
+
+## 5. From an agent (MCP + skills)
+
+```bash
+pip install -e '.[mcp]'
+toolsmith-mcp
+```
+
+Seven tools are exposed: `toolsmith_doctor`, `toolsmith_status`,
+`toolsmith_check`, `toolsmith_revoke`, `toolsmith_restore`,
+`toolsmith_replay`, `toolsmith_demo`. `revoke` requires `confirm=true`.
+
+Two Agent Skills live in `skills/`:
+
+- `toolsmith-demo` — run the deterministic checks and explain the sequence
+- `verify-tool-authority` — inspect, revoke with confirmation, restore and replay
+
+Ask an agent connected to the server to "use the toolsmith-demo skill" to
+verify an installation.
