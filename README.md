@@ -1,5 +1,10 @@
 # Toolsmith
 
+[![CI](https://github.com/pavanm101/toolsmith/actions/workflows/ci.yml/badge.svg)](https://github.com/pavanm101/toolsmith/actions/workflows/ci.yml)
+![tests](https://img.shields.io/badge/tests-13%20passed-brightgreen)
+![python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)
+![license](https://img.shields.io/badge/license-MIT-blue)
+
 **The flag is the policy.**
 
 Toolsmith lets a normal feature flag decide what an AI agent is allowed to do.
