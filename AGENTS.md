@@ -43,6 +43,7 @@ toolsmith doctor             # verify the live connection
 - `src/toolsmith/mcp.py` — MCP server (optional `mcp>=2`)
 - `src/toolsmith/demo.py` — deterministic checks shared by CLI/demo/MCP
 - `skills/` — Agent Skills for running the demo and checking authority
+- `demo-web/` — local page and scenarios behind the README GIFs
 - `docs/` — SPEC, DECISIONS, INFRA, DEMO
 - `STATUS.md` — measured results and known gaps
 

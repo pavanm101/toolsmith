@@ -7,3 +7,7 @@ __pycache__/
 *.db
 *.jsonl
 .DS_Store
+demo-web/scenarios/.screenplay/
+demo-web/scenarios/*.mp4
+demo-web/scenarios/*.storyboard.png
+demo-web/server.pid

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://raw.githubusercontent.com/gmpetrov/agent-screenplay/main/schema/scenario.schema.json",
+  "url": "http://127.0.0.1:8020/",
+  "viewport": { "width": 1280, "height": 800 },
+  "style": {
+    "background": "dawn",
+    "padding": 32,
+    "radius": 16,
+    "frame": "browser",
+    "maxZoom": 1.15,
+    "captions": false
+  },
+  "voice": { "enabled": false },
+  "output": { "width": 1280, "height": 800, "fps": 24 },
+  "steps": [
+    { "goto": "http://127.0.0.1:8020/" },
+    { "wait": "text=Toolsmith" },
+    { "click": "role=button[name='Revoke write access']" },
+    { "wait": "text=segment beta-testers REVOKED and verified" },
+    { "highlight": "css=.flag-off", "hold": 1.2 },
+    { "click": "role=button[name='Restore write access']" },
+    { "wait": "text=segment beta-testers RESTORED and verified" },
+    { "highlight": "css=.flag-on", "hold": 1.2 }
+  ]
+}

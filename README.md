@@ -39,6 +39,8 @@ value in Flagsmith. The agent behaviour changes without a code release.
 
 That is the whole idea in one story.
 
+![Toolsmith live: two refunds, guardrail trip, verified revocation, denials and the policy limit](docs/assets/guardrail.gif)
+
 ## This has actually happened
 
 Two public examples show why this matters.
@@ -253,6 +255,8 @@ python examples/support_agent.py
 
 ## Commands you will actually use
 
+![Toolsmith revoke and restore a segment override, verified by read-back](docs/assets/authority.gif)
+
 ```bash
 toolsmith doctor                     # is Flagsmith reachable? can we write?
 toolsmith status --user beta-user --trait beta=true
@@ -354,6 +358,8 @@ src/toolsmith/        library, CLI, MCP server, deterministic checks
 AGENTS.md             instructions for coding agents
 skills/               two Agent Skills for demo and authority checks
 examples/             deterministic demo + sample agent
+demo-web/             local page + agent-screenplay scenarios behind the GIFs
+docs/assets/          README GIFs
 docs/SPEC.md          exact contract, reasons and events
 docs/DECISIONS.md     why the design is this way
 docs/INFRA.md         verified Flagsmith API notes

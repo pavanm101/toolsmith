@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Toolsmith demo</title>
+<style>
+  :root { --bg:#10131c; --card:#171b27; --line:#272d3e; --ink:#eef1f8; --muted:#9aa4bf; --violet:#8b6cf2; --green:#35d0a5; --red:#ff7186; --amber:#ffc46b; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:radial-gradient(circle at 15% 15%,#23305a 0,#10131c 55%); color:var(--ink); font-family:ui-monospace,SFMono-Regular,Consolas,monospace; display:flex; align-items:center; justify-content:center; padding:28px; }
+  .shell { width:min(1180px,100%); }
+  header { display:flex; align-items:baseline; gap:16px; margin-bottom:18px; }
+  h1 { margin:0; font-family:Inter,system-ui,sans-serif; font-size:34px; letter-spacing:-.04em; }
+  .tag { color:var(--violet); font-size:15px; }
+  .grid { display:grid; grid-template-columns:1.6fr 1fr; gap:16px; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; box-shadow:0 18px 50px rgba(0,0,0,.35); }
+  .panel h2 { margin:0 0 12px; font-size:12px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); font-family:Inter,system-ui,sans-serif; }
+  #console { height:420px; overflow:hidden; display:flex; flex-direction:column; gap:9px; }
+  .line { padding:9px 12px; border-radius:8px; background:#1d2332; font-size:14px; border-left:3px solid var(--muted); animation:pop .25s ease-out; }
+  .ok { border-left-color:var(--green); }
+  .warn { border-left-color:var(--amber); }
+  .deny { border-left-color:var(--red); color:#ffd7de; }
+  @keyframes pop { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+  .row { display:flex; justify-content:space-between; align-items:center; padding:11px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  .row:last-child { border-bottom:0; }
+  .badge { padding:4px 10px; border-radius:999px; font-weight:700; font-size:12px; }
+  .flag-on { background:rgba(53,208,165,.15); color:var(--green); }
+  .flag-off { background:rgba(255,113,134,.15); color:var(--red); }
+  .policy { font-size:12px; color:var(--muted); word-break:break-all; margin-top:8px; }
+  .buttons { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
+  button { font:inherit; font-size:13px; padding:10px 14px; border-radius:9px; border:1px solid var(--line); background:#232a3b; color:var(--ink); cursor:pointer; }
+  button.primary { background:var(--violet); border-color:var(--violet); color:#fff; }
+</style>
+</head>
+<body>
+  <div class="shell">
+    <header><h1>Toolsmith</h1><span class="tag">The flag is the policy.</span></header>
+    <div class="grid">
+      <div class="panel">
+        <h2>Agent console</h2>
+        <div id="console"><div class="line">Ready. Run the scenario.</div></div>
+        <div class="buttons">
+          <button id="run" class="primary">Run scenario</button>
+          <button id="revoke">Revoke write access</button>
+          <button id="restore">Restore write access</button>
+          <button id="reset">Reset</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Flagsmith state</h2>
+        <div class="row"><span>agent_enabled</span><span class="badge flag-on">ON</span></div>
+        <div class="row"><span>write access</span><span id="write-badge" class="badge flag-on">ON</span></div>
+        <div class="row"><span>source</span><span id="source">segment:beta-testers</span></div>
+        <div class="policy">policy = {"max_amount":50,"require_approval":false}</div>
+      </div>
+    </div>
+  </div>
+<script>
+  const out = document.getElementById('console');
+  const badge = document.getElementById('write-badge');
+  const source = document.getElementById('source');
+  let timers = [];
+  function clearTimers(){ timers.forEach(clearTimeout); timers = []; }
+  function log(text, kind){ const d=document.createElement('div'); d.className='line '+(kind||''); d.textContent=text; out.appendChild(d); d.scrollIntoView(); }
+  function step(ms, fn){ timers.push(setTimeout(fn, ms)); }
+  function setFlag(on){ badge.textContent = on ? 'ON' : 'OFF'; badge.className = 'badge ' + (on ? 'flag-on' : 'flag-off'); }
+  function reset(){ clearTimers(); out.innerHTML=''; log('Ready. Run the scenario.'); setFlag(true); source.textContent='segment:beta-testers'; }
+  document.getElementById('reset').onclick = reset;
+  document.getElementById('revoke').onclick = () => { clearTimers(); log('segment beta-testers REVOKED and verified','warn'); setFlag(false); source.textContent='segment:beta-testers'; };
+  document.getElementById('restore').onclick = () => { clearTimers(); log('segment beta-testers RESTORED and verified','ok'); setFlag(true); source.textContent='segment:beta-testers'; };
+  document.getElementById('run').onclick = () => {
+    clearTimers(); out.innerHTML=''; setFlag(true); source.textContent='segment:beta-testers';
+    log('beta-user: lookup_order(1042) ALLOWED','ok');
+    step(700, () => log('beta-user: issue_refund(49) ALLOWED (policy max_amount=50)','ok'));
+    step(1400, () => log('beta-user: issue_refund(49) ALLOWED','ok'));
+    step(2100, () => log('guardrail: 2 writes in 60s TRIPPED','warn'));
+    step(2800, () => log('admin API: PATCH segment override VERIFIED','warn'));
+    step(3500, () => { log('flag: write access OFF for beta-testers','warn'); setFlag(false); });
+    step(4200, () => log('beta-user: issue_refund(49) DENIED (flag_off)','deny'));
+    step(4900, () => { log('segment beta-testers RESTORED and verified','ok'); setFlag(true); });
+    step(5600, () => log('beta-user: issue_refund(500) DENIED (limit_exceeded)','deny'));
+    step(6300, () => log('free-user: issue_refund(49) DENIED (flag_off)','deny'));
+  };
+</script>
+</body>
+</html>
