@@ -210,11 +210,13 @@ def main(argv: list[str] | None = None) -> int:
     agent_enabled = create_feature(
         "agent_enabled", "Global kill switch for the support agent", True
     )
+    # The flag value is the policy. One flag per side-effecting tool: enabled
+    # state says whether it may run, JSON value says under what conditions.
     write_access = create_feature(
-        "agent_tool_write_access", "Allow the agent to execute write tools", False
-    )
-    autonomy = create_feature(
-        "agent_autonomy", "suggest or execute", True, "suggest"
+        "agent_tool_write_access",
+        "Write tool authority and limits (JSON policy in the flag value)",
+        False,
+        '{"max_amount":20,"require_approval":false}',
     )
     beta = create_segment(
         BETA_SEGMENT, "Internal beta users with write access", "true"
@@ -251,8 +253,13 @@ def main(argv: list[str] | None = None) -> int:
         response = session.post(url, json=payload, timeout=20)
         response.raise_for_status()
 
-    override(write_access, beta, True, True, "bool")
-    override(autonomy, beta, True, "execute", "unicode")
+    override(
+        write_access,
+        beta,
+        True,
+        '{"max_amount":50,"require_approval":false}',
+        "unicode",
+    )
 
     keys = rows(
         session.get(

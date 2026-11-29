@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import time
 
@@ -52,7 +53,7 @@ def dashboard(backend: Backend, *, user: str | None = None, interval: float = 2.
     segment = getattr(backend, "segment_name", "beta-testers")
     selected = 0
     status = "ready"
-    rows: list[tuple[str, str, str, str, bool]] = []
+    rows: list[tuple[str, str, str, str, bool, dict]] = []
     last_refresh = 0.0
 
     def refresh() -> None:
@@ -66,7 +67,9 @@ def dashboard(backend: Backend, *, user: str | None = None, interval: float = 2.
                 source = backend.flag(identity.user_id, identity.traits, flag).source
             except Exception:
                 source = "unavailable"
-            rows.append((name, flag, decision.reason, source, decision.allowed))
+            rows.append(
+                (name, flag, decision.reason, source, decision.allowed, decision.policy)
+            )
 
     def render() -> Panel:
         table = Table(box=None, expand=True, pad_edge=False)
@@ -75,10 +78,11 @@ def dashboard(backend: Backend, *, user: str | None = None, interval: float = 2.
         table.add_column("FLAG")
         table.add_column("AUTHORITY")
         table.add_column("SOURCE")
-        for index, (name, flag, reason, source, allowed) in enumerate(rows):
+        table.add_column("POLICY (flag value)")
+        for index, (name, flag, reason, source, allowed, policy) in enumerate(rows):
             marker = ">" if index == selected else " "
             verdict = Text("allowed", style="green") if allowed else Text(f"denied · {reason}", style="red")
-            table.add_row(marker, name, flag, verdict, source)
+            table.add_row(marker, name, flag, verdict, source, json.dumps(policy))
         body = Table.grid(expand=True)
         body.add_row(table)
         body.add_row("")
@@ -91,7 +95,7 @@ def dashboard(backend: Backend, *, user: str | None = None, interval: float = 2.
         return Panel(
             body,
             title=f"Toolsmith · {identity.user_id} · beta=true",
-            subtitle="live authority from self-hosted Flagsmith",
+            subtitle="authority and policy from self-hosted Flagsmith",
             border_style="magenta",
             padding=(1, 1),
         )

@@ -1,7 +1,8 @@
-"""Toolsmith — feature flags for your AI agent's tools.
+"""Toolsmith — the flag is the policy for your AI agent's tools.
 
-The model proposes a tool call. Toolsmith asks Flagsmith whether that tool is
-allowed for this identity, and keeps the answer for the audit trail.
+The model proposes a tool call. Flagsmith supplies the enabled state and the
+JSON policy; Toolsmith enforces both and records the decision. Flagsmith is the
+only production backend — without it there is no policy to enforce.
 """
 
 from .core import CapabilityDenied, Decision, Identity, Toolsmith, ToolSpec

@@ -1,13 +1,14 @@
-"""A tiny support agent whose tools are governed by Flagsmith.
+"""A support agent whose tool authority and policy come from Flagsmith.
 
-Run without Flagsmith:  python examples/support_agent.py --local
-Run against Flagsmith:  python examples/support_agent.py  (with FLAGSMITH_* env set)
+Default: reads live flags from self-hosted Flagsmith (FLAGSMITH_* env vars).
+Dry run: python examples/support_agent.py --dry-run
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import sys
 
 from toolsmith import (
     CapabilityDenied,
@@ -16,36 +17,28 @@ from toolsmith import (
     RepeatedWriteGuardrail,
     Toolsmith,
 )
-from toolsmith.backends import StaticBackend
+from toolsmith.backends import OfflineBackend
+
+DEMO_POLICY = {"max_amount": 50, "require_approval": False}
 
 
-def build_backend(local: bool):
-    if local:
-        return StaticBackend(
-            {
-                "agent_enabled": True,
-                "agent_tool_write_access": True,
-                "agent_autonomy": "execute",
-            }
+def build_backend(dry_run: bool):
+    if dry_run:
+        print("warning: --dry-run uses offline test state, not Flagsmith", file=sys.stderr)
+        return OfflineBackend(
+            {"agent_enabled": True, "agent_tool_write_access": True},
+            {"agent_tool_write_access": DEMO_POLICY},
         )
-    return FlagsmithBackend(
-        api_url=os.getenv("FLAGSMITH_API_URL", "http://127.0.0.1:8009/api/v1/"),
-        server_key=os.getenv("FLAGSMITH_SERVER_KEY", ""),
-        admin_token=os.getenv("FLAGSMITH_ADMIN_TOKEN"),
-        environment_key=os.getenv("FLAGSMITH_ENVIRONMENT_KEY"),
-        feature_id=int(os.getenv("FLAGSMITH_WRITE_FEATURE_ID", "0") or 0),
-        segment_id=int(os.getenv("FLAGSMITH_BETA_SEGMENT_ID", "0") or 0),
-        segment_name="beta-testers",
-    )
+    return FlagsmithBackend.from_env()
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--local", action="store_true")
+    parser.add_argument("--dry-run", "--local", dest="dry_run", action="store_true")
     parser.add_argument("--audit", default="toolsmith.jsonl")
     args = parser.parse_args()
 
-    backend = build_backend(args.local)
+    backend = build_backend(args.dry_run)
     ts = Toolsmith(backend, recorder=JsonlRecorder(args.audit))
     guard = RepeatedWriteGuardrail(threshold=2, window_seconds=60)
 
@@ -57,23 +50,23 @@ def main() -> None:
     def issue_refund(order_id: str, amount: float) -> str:
         return f"sandbox refund {amount} for {order_id}"
 
-    def ask(user: str, beta: bool, message: str) -> None:
+    def ask(user: str, beta: bool, amount: float) -> None:
         with ts.as_user(user, beta=beta):
             try:
-                if "status" in message:
-                    print(f"[{user}] {lookup_order('1042')}")
-                else:
-                    print(f"[{user}] {issue_refund('1042', 49)}")
+                print(f"[{user}] {issue_refund('1042', amount)}")
             except CapabilityDenied as exc:
-                print(f"[{user}] denied: {exc.decision.reason}")
+                print(f"[{user}] {amount} denied: {exc.decision.reason}")
 
-    print("--- beta user ---")
-    ask("beta-user", True, "status")
-    ask("beta-user", True, "refund")
-    ask("beta-user", True, "refund")
-    ask("beta-user", True, "refund")
+    print("--- beta user, live Flagsmith policy ---")
+    with ts.as_user("beta-user", beta=True):
+        print(f"[beta-user] {lookup_order('1042')}")
+    ask("beta-user", True, 49)
+    ask("beta-user", True, 49)
+    ask("beta-user", True, 49)   # guardrail revoked write access
+    backend.restore()
+    ask("beta-user", True, 500)  # flag is on again, but policy says max 50
     print("--- free user ---")
-    ask("free-user", False, "refund")
+    ask("free-user", False, 49)
     print(f"audit: {args.audit}")
 
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import os
 from dataclasses import dataclass
 from typing import Protocol
 from urllib.parse import urlsplit, urlunsplit
@@ -19,6 +21,7 @@ class FlagValue:
 
 class Backend(Protocol):
     def flag(self, user_id: str, traits: dict, name: str) -> FlagValue: ...
+    def policy(self, user_id: str, traits: dict, name: str) -> dict: ...
     def revoke(self, segment: str) -> bool: ...
     def restore(self) -> bool: ...
 
@@ -48,6 +51,7 @@ class FlagsmithBackend:
         timeout: float = 10.0,
     ) -> None:
         self.api_url = api_url.rstrip("/") + "/"
+        self.server_key = server_key
         self.client = Flagsmith(environment_key=server_key, api_url=self.api_url)
         self.admin_token = admin_token
         self.environment_key = environment_key
@@ -56,6 +60,45 @@ class FlagsmithBackend:
         self.segment_name = segment_name
         self.timeout = timeout
         self.headers = {"Authorization": f"Token {admin_token}"} if admin_token else {}
+
+    @classmethod
+    def from_env(cls) -> "FlagsmithBackend":
+        """Build the one production backend from FLAGSMITH_* environment vars.
+
+        Missing configuration is an error, not a fallback to local state.
+        Without Flagsmith, Toolsmith has no policy to enforce.
+        """
+        api_url = os.getenv("FLAGSMITH_API_URL") or "http://127.0.0.1:8009/api/v1/"
+        server_key = os.getenv("FLAGSMITH_SERVER_KEY")
+        if not server_key:
+            raise RuntimeError(
+                "FLAGSMITH_SERVER_KEY is required. Toolsmith does not fall back "
+                "to local flags: without Flagsmith there is no policy."
+            )
+        return cls(
+            api_url=api_url,
+            server_key=server_key,
+            admin_token=os.getenv("FLAGSMITH_ADMIN_TOKEN"),
+            environment_key=os.getenv("FLAGSMITH_ENVIRONMENT_KEY"),
+            feature_id=int(os.getenv("FLAGSMITH_WRITE_FEATURE_ID") or 0),
+            segment_id=int(os.getenv("FLAGSMITH_BETA_SEGMENT_ID") or 0),
+        )
+
+    def policy(self, user_id: str, traits: dict, name: str) -> dict:
+        """Read the JSON policy carried by a Flagsmith flag value.
+
+        The enabled state says whether the tool may run; the value says under
+        what conditions. Changing the value in Flagsmith changes behaviour
+        without a code change or deploy.
+        """
+        flag = self.flag(user_id, traits, name)
+        if not flag.value:
+            return {}
+        try:
+            parsed = json.loads(flag.value)
+        except (TypeError, ValueError):
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
 
     @staticmethod
     def _source(flag) -> str:

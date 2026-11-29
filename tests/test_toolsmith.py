@@ -7,45 +7,50 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from toolsmith import (  # noqa: E402
     CapabilityDenied,
+    FlagsmithBackend,
     JsonlRecorder,
     RepeatedWriteGuardrail,
     Toolsmith,
 )
-from toolsmith.backends import StaticBackend  # noqa: E402
+from toolsmith.backends import OfflineBackend  # noqa: E402
 from toolsmith.cli import main  # noqa: E402
 
 
-def make_ts(flags=None):
-    backend = StaticBackend(
-        flags
-        or {
+def make_ts(policy=None):
+    backend = OfflineBackend(
+        {
             "agent_enabled": True,
             "agent_tool_write_access": True,
-            "agent_autonomy": "execute",
-        }
+        },
+        {
+            "agent_tool_write_access": policy
+            if policy is not None
+            else {"max_amount": 50, "require_approval": False}
+        },
     )
     return Toolsmith(backend), backend
 
 
 def test_write_tool_runs_then_gets_revoked():
     ts, backend = make_ts()
-    guard = RepeatedWriteGuardrail(threshold=2, clock=iter([0.0, 1.0, 2.0, 3.0]).__next__)
+    guard = RepeatedWriteGuardrail(threshold=2, clock=iter([0.0, 1.0, 2.0]).__next__)
 
     @ts.tool(write=True, flag="agent_tool_write_access", guardrail=guard)
-    def refund():
-        return "sent"
+    def refund(amount: float) -> str:
+        return f"sent {amount}"
 
     with ts.as_user("beta-user", beta=True):
-        assert refund() == "sent"
-        assert refund() == "sent"
+        assert refund(49) == "sent 49"
+        assert refund(49) == "sent 49"
         assert backend.flags["agent_tool_write_access"] is False
         with pytest.raises(CapabilityDenied) as caught:
-            refund()
+            refund(49)
         assert caught.value.decision.reason == "flag_off"
 
 
 def test_read_tool_is_not_blocked_by_write_flag():
-    ts, _backend = make_ts({"agent_enabled": True, "agent_tool_write_access": False})
+    ts, _backend = make_ts()
+    ts.backend.flags["agent_tool_write_access"] = False
 
     @ts.tool(flag="agent_enabled")
     def lookup():
@@ -55,28 +60,52 @@ def test_read_tool_is_not_blocked_by_write_flag():
         assert lookup() == "found"
 
 
-def test_suggest_mode_requires_approval():
-    ts, _backend = make_ts(
-        {
-            "agent_enabled": True,
-            "agent_tool_write_access": True,
-            "agent_autonomy": "suggest",
-        }
-    )
+def test_flag_value_policy_can_require_approval():
+    ts, _backend = make_ts({"require_approval": True})
 
     @ts.tool(write=True, flag="agent_tool_write_access")
-    def refund():
+    def refund(amount: float):
         return "sent"
 
     with ts.as_user("beta-user", beta=True):
         with pytest.raises(CapabilityDenied) as caught:
-            refund()
+            refund(49)
         assert caught.value.decision.reason == "approval_required"
+
+
+def test_write_tool_denied_when_flag_has_no_policy():
+    ts, _backend = make_ts({})
+
+    @ts.tool(write=True, flag="agent_tool_write_access")
+    def refund(amount: float):
+        return "sent"
+
+    with ts.as_user("beta-user", beta=True):
+        with pytest.raises(CapabilityDenied) as caught:
+            refund(49)
+        assert caught.value.decision.reason == "policy_missing"
+
+
+def test_flag_value_limit_is_enforced_before_the_tool_runs():
+    ts, _backend = make_ts({"max_amount": 50})
+
+    @ts.tool(write=True, flag="agent_tool_write_access")
+    def refund(amount: float):
+        return "sent"
+
+    with ts.as_user("beta-user", beta=True):
+        assert refund(49) == "sent"
+        with pytest.raises(CapabilityDenied) as caught:
+            refund(500)
+        assert caught.value.decision.reason == "limit_exceeded"
 
 
 def test_backend_failure_fails_closed():
     class Broken:
         def flag(self, user_id, traits, name):
+            raise ConnectionError("no flagsmith")
+
+        def policy(self, user_id, traits, name):
             raise ConnectionError("no flagsmith")
 
         def revoke(self, segment):
@@ -105,6 +134,12 @@ def test_calls_need_an_identity():
         lookup()
 
 
+def test_flagsmith_is_the_default_backend(monkeypatch):
+    monkeypatch.delenv("FLAGSMITH_SERVER_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="FLAGSMITH_SERVER_KEY"):
+        Toolsmith()
+
+
 def test_jsonl_recorder_and_replay(tmp_path):
     path = tmp_path / "audit.jsonl"
     recorder = JsonlRecorder(path)
@@ -114,9 +149,9 @@ def test_jsonl_recorder_and_replay(tmp_path):
     assert JsonlRecorder(path).read()[1]["id"] == 2
 
 
-def test_cli_check_prints_a_verdict(capsys):
+def test_cli_dry_run_check_prints_a_verdict(capsys):
     code = main(
-        ["--local", "check", "--tool", "issue_refund", "--trait", "beta=true"]
+        ["--dry-run", "check", "--tool", "issue_refund", "--trait", "beta=true"]
     )
     assert code == 0
     assert "issue_refund" in capsys.readouterr().out

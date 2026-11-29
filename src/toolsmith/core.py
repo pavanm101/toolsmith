@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import inspect
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import wraps
 from typing import Any, Callable, Iterator
 
-from .flagsmith_backend import Backend, FlagValue
+from .flagsmith_backend import Backend, FlagValue, FlagsmithBackend
 from .guardrails import RepeatedWriteGuardrail
 from .recorder import Recorder
 
@@ -26,6 +27,8 @@ class Decision:
     flag: str
     allowed: bool
     reason: str
+    policy: dict[str, Any] = field(default_factory=dict)
+    source: str = ""
 
 
 class CapabilityDenied(PermissionError):
@@ -43,6 +46,7 @@ class ToolSpec:
     flag: str
     segment: str
     guardrail: RepeatedWriteGuardrail | None = None
+    require_policy: bool = True
 
 
 _current: ContextVar[Identity | None] = ContextVar("toolsmith_identity", default=None)
@@ -51,8 +55,13 @@ _current: ContextVar[Identity | None] = ContextVar("toolsmith_identity", default
 class Toolsmith:
     """Registry of flagged tools plus the policy that gates them."""
 
-    def __init__(self, backend: Backend, recorder: Recorder | None = None) -> None:
-        self.backend = backend
+    def __init__(
+        self,
+        backend: Backend | None = None,
+        recorder: Recorder | None = None,
+    ) -> None:
+        # Flagsmith is the production backend. There is no silent local fallback.
+        self.backend = backend if backend is not None else FlagsmithBackend.from_env()
         self.recorder = recorder
         self.registry: dict[str, ToolSpec] = {}
 
@@ -82,9 +91,7 @@ class Toolsmith:
             flag_value: FlagValue = self.backend.flag(
                 identity.user_id, identity.traits, spec.flag
             )
-            autonomy = self.backend.flag(
-                identity.user_id, identity.traits, "agent_autonomy"
-            ).value if spec.write else None
+            policy = self.backend.policy(identity.user_id, identity.traits, spec.flag) if spec.write else {}
         except Exception:
             return Decision(
                 tool=spec.name,
@@ -96,8 +103,10 @@ class Toolsmith:
 
         if not flag_value.enabled:
             reason = "flag_off"
-        elif autonomy == "suggest":
+        elif spec.write and policy.get("require_approval"):
             reason = "approval_required"
+        elif spec.write and spec.require_policy and not policy:
+            reason = "policy_missing"
         else:
             reason = "allowed"
         return Decision(
@@ -106,7 +115,50 @@ class Toolsmith:
             flag=spec.flag,
             allowed=reason == "allowed",
             reason=reason,
+            policy=policy,
+            source=flag_value.source,
         )
+
+    def _check_limits(
+        self,
+        spec: ToolSpec,
+        identity: Identity,
+        decision: Decision,
+        function: Callable,
+        args: tuple,
+        kwargs: dict,
+    ) -> None:
+        """Enforce a numeric limit carried in the flag value, e.g. max_amount."""
+        max_amount = decision.policy.get("max_amount")
+        if max_amount is None:
+            return
+        try:
+            bound = inspect.signature(function).bind_partial(*args, **kwargs)
+            amount = bound.arguments.get("amount")
+            exceeded = amount is not None and float(amount) > float(max_amount)
+        except (TypeError, ValueError):
+            return  # no usable amount argument; the flag still gates the call
+        if not exceeded:
+            return
+        denied = Decision(
+            tool=spec.name,
+            user_id=identity.user_id,
+            flag=spec.flag,
+            allowed=False,
+            reason="limit_exceeded",
+            policy=decision.policy,
+        )
+        self._record(
+            "policy_decision",
+            "gateway",
+            {
+                "tool": spec.name,
+                "user_id": identity.user_id,
+                "reason": "limit_exceeded",
+                "max_amount": max_amount,
+            },
+        )
+        raise CapabilityDenied(denied)
 
     def tool(
         self,
@@ -116,6 +168,7 @@ class Toolsmith:
         flag: str | None = None,
         segment: str = "beta-testers",
         guardrail: RepeatedWriteGuardrail | None = None,
+        require_policy: bool = True,
     ) -> Callable:
         """Declare a tool as Flagsmith-controlled.
 
@@ -129,6 +182,7 @@ class Toolsmith:
                 flag=flag or ("agent_tool_write_access" if write else "agent_enabled"),
                 segment=segment,
                 guardrail=guardrail,
+                require_policy=require_policy,
             )
             self.registry[spec.name] = spec
 
@@ -145,10 +199,15 @@ class Toolsmith:
                         "flag": spec.flag,
                         "allowed": decision.allowed,
                         "reason": decision.reason,
+                        "policy": decision.policy,
+                        "source": decision.source,
                     },
                 )
                 if not decision.allowed:
                     raise CapabilityDenied(decision)
+
+                if spec.write:
+                    self._check_limits(spec, identity, decision, function, args, kwargs)
 
                 result = function(*args, **kwargs)
                 self._record(

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import requests
 
-from .backends import StaticBackend
+from .backends import OfflineBackend
 from .core import Identity, Toolsmith, ToolSpec
 from .flagsmith_backend import FlagsmithBackend
 from .recorder import JsonlRecorder
@@ -36,14 +36,17 @@ def _parse_traits(values: list[str]) -> dict:
     return traits
 
 
-def build_backend(args) -> FlagsmithBackend | StaticBackend:
-    if getattr(args, "local", False):
-        return StaticBackend(
+def build_backend(args) -> FlagsmithBackend | OfflineBackend:
+    if getattr(args, "dry_run", False):
+        print("warning: --dry-run uses offline test state, not Flagsmith", file=sys.stderr)
+        return OfflineBackend(
+            {"agent_enabled": True, "agent_tool_write_access": True},
             {
-                "agent_enabled": True,
-                "agent_tool_write_access": True,
-                "agent_autonomy": "execute",
-            }
+                "agent_tool_write_access": {
+                    "max_amount": 500,
+                    "require_approval": False,
+                }
+            },
         )
     return FlagsmithBackend(
         api_url=args.api_url or _env("FLAGSMITH_API_URL", "http://127.0.0.1:8009/api/v1/"),
@@ -59,9 +62,12 @@ def build_backend(args) -> FlagsmithBackend | StaticBackend:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="toolsmith",
-        description="Feature flags for your AI agent's tools.",
+        description="The flag is the policy: Flagsmith-governed tools for AI agents.",
     )
-    parser.add_argument("--local", action="store_true", help="Use the offline backend.")
+    parser.add_argument(
+        "--dry-run", "--local", dest="dry_run", action="store_true",
+        help="Use offline test state (not Flagsmith). For demos and tests only.",
+    )
     parser.add_argument("--api-url")
     parser.add_argument("--server-key")
     parser.add_argument("--admin-token")
@@ -95,9 +101,11 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _decision(backend, user: str, traits: dict, tool: str, flag: str):
+def _decision(backend, user: str, traits: dict, tool: str, flag: str, write: bool = False):
     ts = Toolsmith(backend)
-    return ts.authorize(ToolSpec(tool, False, flag, "beta-testers"), Identity(user, traits))
+    return ts.authorize(
+        ToolSpec(tool, write, flag, "beta-testers"), Identity(user, traits)
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -107,9 +115,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "doctor":
         base = args.api_url or _env("FLAGSMITH_API_URL", "http://127.0.0.1:8009/api/v1/")
         root = base.split("/api/")[0].rstrip("/")
-        if getattr(args, "local", False):
-            print("backend: offline static")
-            print("doctor: nothing to check locally")
+        if getattr(args, "dry_run", False):
+            print("backend: offline test state")
+            print("doctor: nothing to check in dry-run mode")
             return 0
         try:
             response = requests.get(f"{root}/api/v1/health/", timeout=5)
@@ -133,27 +141,30 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "status":
         traits = _parse_traits(args.trait)
         rows = []
-        for name, flag, _write in DEFAULT_TOOLS:
-            decision = _decision(backend, args.user, traits, name, flag)
-            rows.append((name, flag, decision.allowed, decision.reason))
+        for name, flag, write in DEFAULT_TOOLS:
+            decision = _decision(backend, args.user, traits, name, flag, write)
+            rows.append((name, flag, decision.allowed, decision.reason, decision.policy, decision.source))
         if args.json:
             print(json.dumps([{
-                "tool": t, "flag": f, "allowed": a, "reason": r
-            } for t, f, a, r in rows], indent=2))
+                "tool": t, "flag": f, "allowed": a, "reason": r,
+                "policy": p, "source": s
+            } for t, f, a, r, p, s in rows], indent=2))
         else:
             print(f"user  {args.user}")
             print(f"traits {json.dumps(traits, sort_keys=True)}")
             print()
-            print(f"{'tool':18} {'flag':26} authority")
-            for name, flag, allowed, reason in rows:
+            print(f"{'tool':18} {'flag':26} {'authority':24} policy (from flag value)")
+            for name, flag, allowed, reason, policy, source in rows:
                 verdict = "allowed" if allowed else f"denied ({reason})"
-                print(f"{name:18} {flag:26} {verdict}")
+                print(f"{name:18} {flag:26} {verdict:24} {json.dumps(policy)}  [{source}]")
         return 0
 
     if args.command == "check":
         traits = _parse_traits(args.trait)
-        flag = next((f for t, f, _w in DEFAULT_TOOLS if t == args.tool), "agent_enabled")
-        decision = _decision(backend, args.user, traits, args.tool, flag)
+        match = next((row for row in DEFAULT_TOOLS if row[0] == args.tool), None)
+        flag = match[1] if match else "agent_enabled"
+        write = match[2] if match else False
+        decision = _decision(backend, args.user, traits, args.tool, flag, write)
         if args.json:
             print(json.dumps(decision.__dict__, indent=2))
         else:
