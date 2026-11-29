@@ -92,6 +92,21 @@ Three small things:
 Everything runs through your self-hosted Flagsmith. There is no second service
 to install and no new rules language to learn.
 
+## How Flagsmith is used
+
+Flagsmith is the whole control plane, not a decoration:
+
+| Flagsmith feature | What Toolsmith does with it |
+|---|---|
+| Server SDK + identity traits | Per-user decisions for beta and free users |
+| Flag enabled state | Kill switch and per-tool authority |
+| Flag string value | JSON policy: `max_amount`, `require_approval` |
+| Flag reason | Provenance in the audit trail (`segment:beta-testers`) |
+| Segment overrides | Different policies per group, changed at runtime |
+| Admin API + read-back | Verified revocation when a guardrail trips |
+
+Remove Flagsmith and nothing can be authorized, revoked or explained.
+
 ## The words we use
 
 | Word | Meaning here |
@@ -161,6 +176,10 @@ agent. You should see:
 
 Read that as: allowed, allowed, too many writes so switched off, too big,
 free users never had it.
+
+For a two-second check with no Docker, run `python examples/demo.py`. It prints
+`PASS` for each of eight checks and exits non-zero if anything breaks.
+[STATUS.md](STATUS.md) records what has actually been measured.
 
 Want to poke around first without Flagsmith?
 
@@ -279,6 +298,21 @@ rule it cannot argue with stands between it and the tool.
   intended to become the standard surface. Toolsmith uses the consolidated
   `PATCH`, not the older `create-segment-override` endpoint, which fails on
   version 2 environments.
+
+## Repo layout
+
+```text
+src/toolsmith/        library and CLI
+examples/             deterministic demo + sample agent
+docs/SPEC.md          exact contract, reasons and events
+docs/DECISIONS.md     why the design is this way
+docs/INFRA.md         verified Flagsmith API notes
+docs/DEMO.md          how to run each demo
+STATUS.md             measured checks and known gaps
+scripts/              idempotent Flagsmith bootstrap
+infra/flagsmith/      self-hosted stack
+.github/workflows/    CI: tests + deterministic demo on 3 Python versions
+```
 
 ## Read more
 

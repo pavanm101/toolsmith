@@ -149,6 +149,65 @@ def test_jsonl_recorder_and_replay(tmp_path):
     assert JsonlRecorder(path).read()[1]["id"] == 2
 
 
+def test_revocation_failure_is_recorded_without_crashing():
+    class FailingRevoke(OfflineBackend):
+        def revoke(self, segment):
+            raise RuntimeError("admin api down")
+
+    backend = FailingRevoke(
+        {"agent_enabled": True, "agent_tool_write_access": True},
+        {"agent_tool_write_access": {"max_amount": 50}},
+    )
+    from toolsmith import MemoryRecorder
+
+    recorder = MemoryRecorder()
+    ts = Toolsmith(backend, recorder=recorder)
+    guard = RepeatedWriteGuardrail(threshold=1)
+
+    @ts.tool(write=True, flag="agent_tool_write_access", guardrail=guard)
+    def refund(amount):
+        return "sent"
+
+    with ts.as_user("beta-user", beta=True):
+        assert refund(49) == "sent"
+    assert any(e["type"] == "revoke_failed" for e in recorder.events)
+
+
+def test_restore_lets_writes_run_again():
+    ts, backend = make_ts()
+    guard = RepeatedWriteGuardrail(threshold=1)
+
+    @ts.tool(write=True, flag="agent_tool_write_access", guardrail=guard)
+    def refund(amount):
+        return "sent"
+
+    with ts.as_user("beta-user", beta=True):
+        assert refund(49) == "sent"
+        with pytest.raises(CapabilityDenied):
+            refund(49)
+    assert backend.restore()
+    with ts.as_user("beta-user", beta=True):
+        assert refund(49) == "sent"
+
+
+def test_flag_value_policy_parses_json_and_ignores_garbage(monkeypatch):
+    from toolsmith import FlagsmithBackend, FlagValue
+
+    backend = FlagsmithBackend("http://localhost/api/v1/", "ser.test")
+    monkeypatch.setattr(
+        backend,
+        "flag",
+        lambda user, traits, name: FlagValue(True, '{"max_amount": 99}', "test"),
+    )
+    assert backend.policy("u", {}, "f") == {"max_amount": 99}
+    monkeypatch.setattr(
+        backend,
+        "flag",
+        lambda user, traits, name: FlagValue(True, "not json", "test"),
+    )
+    assert backend.policy("u", {}, "f") == {}
+
+
 def test_cli_dry_run_check_prints_a_verdict(capsys):
     code = main(
         ["--dry-run", "check", "--tool", "issue_refund", "--trait", "beta=true"]

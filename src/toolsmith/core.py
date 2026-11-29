@@ -231,16 +231,29 @@ class Toolsmith:
                         },
                     )
                     if observation.trip:
-                        changed = self.backend.revoke(spec.segment)
-                        self._record(
-                            "revoke",
-                            "watcher",
-                            {
-                                "segment": spec.segment,
-                                "triggered_by": spec.name,
-                                "changed": changed,
-                            },
-                        )
+                        try:
+                            changed = self.backend.revoke(spec.segment)
+                            self._record(
+                                "revoke",
+                                "watcher",
+                                {
+                                    "segment": spec.segment,
+                                    "triggered_by": spec.name,
+                                    "changed": changed,
+                                },
+                            )
+                        except Exception as exc:
+                            # The tool already ran. Record the failed write
+                            # instead of raising into the agent loop.
+                            self._record(
+                                "revoke_failed",
+                                "watcher",
+                                {
+                                    "segment": spec.segment,
+                                    "triggered_by": spec.name,
+                                    "error": type(exc).__name__,
+                                },
+                            )
                 return result
 
             wrapper.tool_spec = spec  # type: ignore[attr-defined]
